@@ -1599,11 +1599,12 @@ def get_exp_sM_PDF(coor, atom_sum, s_exp, dI, freq_filter=False, polyfit=False, 
 
     pdf_exp = []
     for i in range(len(sM)):
-        sM_new=sM[i]*np.exp(-ds*(s_exp**2))
+        # Gaussian damping exp(-alpha s^2) with alpha = damp_const, the same for every delay
+        sM_new=sM[i]*np.exp(-damp_const*(s_exp**2))
         #print(len(sM_new))
         fr_temp = []
         for j in range(len(r)):
-            fr=np.nansum(sM_new*np.sin(r[j]*s_exp))*ds*np.exp(-1 * s_exp[i]**2 * damp_const)
+            fr=np.nansum(sM_new*np.sin(r[j]*s_exp))*ds
             fr_temp.append(fr)
         fr_temp = np.array(fr_temp)
         #print(len(fr_temp))
