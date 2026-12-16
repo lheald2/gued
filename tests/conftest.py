@@ -26,7 +26,7 @@ for p in (str(REPO), str(TESTS)):
 from synthetic import make_synthetic_ued  # noqa: E402
 
 # Real data is opt-in and never part of the repo. Point this at a folder of
-# ANDOR tifs, e.g. GUED_REAL_DATA=/path/to/thiophenone pytest -m realdata
+# ANDOR tifs, e.g. GUED_REAL_DATA=/path/to/tifs pytest -m realdata
 REAL_DATA_ENV = "GUED_REAL_DATA"
 
 

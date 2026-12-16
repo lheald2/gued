@@ -2,9 +2,8 @@
 
     GUED_REAL_DATA=/path/to/tifs pytest -m realdata
 
-Written against the thiophenone set (1024 x 1024 uint16, files named
-ANDOR1_Delay_<n>_<stage>_0001.tif with n from 1 to 6731, unpadded past 999).
-The tests only read the files.
+Expects files named ANDOR1_Delay_<n>_<stage>_0001.tif in one folder, with
+n the image number (not zero-padded past 999). The tests only read the files.
 """
 
 import numpy as np
@@ -62,8 +61,7 @@ def test_sort_uses_numbers_not_names(real_files):
 
 def test_center_is_stable(real):
     """Regression guard with gued's default globals: the center stays put
-    across consecutive images. Values from today's code: about (549.7, 505.1)
-    with a spread near 1 px."""
+    across consecutive images (spread under 3 px)."""
     gued, _, (data, *_rest) = real
     cx, cy = gued.find_center_pool(data.astype(float), plot=False)
     assert np.std(cx) < 3 and np.std(cy) < 3
