@@ -2258,62 +2258,30 @@ def read_combined_data(file_name, group_name, variable_names, run_numbers = 'all
     RETURNS:
     
     combined_data (dict):
-        dictionary containing the data concatenated along run number containing the variables specified in variable names
+        dictionary containing the data concatenated along run number containing the variables specified in variable names.
+        Runs are concatenated in numerical order (1, 2, ..., 10, 11), not h5 name order. A variable with no matching runs is None.
 
     """
-    if run_numbers == 'all':
-        concatenated_data = {name: None for name in variable_names}
-
-        with h5py.File(file_name, 'r') as f:
-            if group_name not in f:
-                raise ValueError(f"Group '{group_name}' not found in the HDF5 file.")
-            
-            group = f[group_name]
-
-            # Initialize lists to accumulate data across runs
-            data_accumulators = {name: [] for name in variable_names}
-
-            # Iterate over each run dataset
-            for run_dataset_name in group.keys():
-                for variable_name in variable_names:
-                    if run_dataset_name.startswith(variable_name):
-                        data_accumulators[variable_name].append(group[run_dataset_name][:])
-
-            # Concatenate the accumulated data across runs
-            for name in variable_names:
-                if data_accumulators[name]:
-                    concatenated_data[name] = np.concatenate(data_accumulators[name], axis=0)
-                else:
-                    concatenated_data[name] = None
-            f.close()
-
-    elif type(run_numbers) == list:
-        concatenated_data = {name: None for name in variable_names}
-
-        with h5py.File(file_name, 'r') as f:
-            if group_name not in f:
-                raise ValueError(f"Group '{group_name}' not found in the HDF5 file.")
-            
-            group = f[group_name]
-
-            # Initialize lists to accumulate data across selected runs
-            data_accumulators = {name: [] for name in variable_names}
-
-            # Iterate over each run dataset and check if it's in the selected runs
-            for run_dataset_name in group.keys():
-                run_number = int(run_dataset_name.split('_run_')[-1])
-                if run_number in run_numbers:
-                    for variable_name in variable_names:
-                        if run_dataset_name.startswith(variable_name):
-                            data_accumulators[variable_name].append(group[run_dataset_name][:])
-
-            # Concatenate the accumulated data across selected runs
-            for name in variable_names:
-                if data_accumulators[name]:
-                    concatenated_data[name] = np.concatenate(data_accumulators[name], axis=0)
-                else:
-                    concatenated_data[name] = None
-            f.close()
+    if run_numbers != 'all' and type(run_numbers) != list:
+        raise ValueError("run_numbers must be 'all' or a list of run numbers")
+    concatenated_data = {name: None for name in variable_names}
+    with h5py.File(file_name, 'r') as f:
+        if group_name not in f:
+            raise ValueError(f"Group '{group_name}' not found in the HDF5 file.")
+        group = f[group_name]
+        for variable_name in variable_names:
+            # Datasets are named f"{variable}_run_{n}". Match the variable name exactly (so "I" does not
+            # pick up "I_std") and read runs in numerical order, not h5 name order (1, 10, 11, 2).
+            runs = []
+            for dataset_name in group.keys():
+                name, sep, run = dataset_name.rpartition('_run_')
+                if sep and name == variable_name and run.isdigit():
+                    runs.append((int(run), dataset_name))
+            runs.sort()
+            if run_numbers != 'all':
+                runs = [(n, d) for n, d in runs if n in run_numbers]
+            if runs:
+                concatenated_data[variable_name] = np.concatenate([group[d][:] for _, d in runs], axis=0)
     return concatenated_data
     
 
