@@ -842,16 +842,28 @@ def _remove_xrays(mean_data, std_data, image, std_factor=STD_FACTOR):
 
     RETURNS:
 
-    clean_data (2d array): 
-        array of image like data with shape of input data array where errant pixels are now masked based on the set threshold
-        amt_rmv (int): count of all pixels removed per image
+    clean_data (2d masked array): 
+        image with errant pixels masked based on the set threshold. Pixels masked or NaN on input stay masked. Masked
+        pixels hold NaN so the removal survives if the mask is dropped.
+        amt_rmv (int): count of pixels newly flagged in this image
 
     """
 
+    image = ma.masked_invalid(ma.asarray(image, dtype=float))
+    old_mask = ma.getmaskarray(image)
     upper_threshold = mean_data + std_factor * std_data
-    clean_data = ma.masked_greater_equal(image, upper_threshold)
-    amt_rmv = np.sum(clean_data.mask)
+    new_mask = ma.filled(image >= upper_threshold, False) & ~old_mask
+    mask = old_mask | new_mask
+    data = np.array(ma.getdata(image), dtype=float)
+    data[mask] = np.nan  # keeps the removal if the mask is later dropped (np.asarray, h5py)
+    clean_data = ma.masked_array(data, mask=mask)
+    amt_rmv = int(np.sum(new_mask))
     return clean_data, amt_rmv
+
+
+def _xray_stack(data_array):
+    """Input stack as a float masked array; NaN pixels and any existing mask count as masked."""
+    return ma.masked_invalid(ma.asarray(data_array, dtype=float))
 
 
 def remove_xrays(data_array, plot=True): # testing for timing
@@ -874,24 +886,27 @@ def remove_xrays(data_array, plot=True): # testing for timing
 
     RETURNS:
 
-    clean_data (3d array): 
-        array of image like data with shape of input data array where errant pixels are now masked based on the set threshold
+    clean_data (3d masked array): 
+        array of image like data with shape of input data array where errant pixels are now masked based on the set threshold.
+        Pixels masked or NaN on input stay masked, and masked pixels hold NaN so the removal survives np.asarray or saving.
 
     """
 
-    mean_data = np.mean(data_array, axis=0)
-    std_data = np.std(data_array, axis=0)
+    data_array = _xray_stack(data_array)
+    mean_data = data_array.mean(axis=0)
+    std_data = data_array.std(axis=0)
     print("Removing hot pixels from all data")
 
     clean_data = []
     amt_rmv = []
 
     for i in range(len(data_array)):
-        clean, amt = _remove_xrays(data_array[i], mean_data, std_data)
+        clean, amt = _remove_xrays(mean_data, std_data, data_array[i])
         clean_data.append(clean)
         amt_rmv.append(amt)
 
-    pct_rmv = np.array(amt_rmv) / (len(data_array[1]) * len(data_array[2])) * 100
+    clean_data = ma.stack(clean_data)
+    pct_rmv = np.array(amt_rmv) / (data_array.shape[-2] * data_array.shape[-1]) * 100
 
     if plot == True:
         plt.figure(figsize=FIGSIZE)
@@ -935,13 +950,15 @@ def remove_xrays_pool(data_array, plot=False, return_pct = False, std_factor=STD
 
     RETURNS:
 
-    clean_data (3d array): 
-        array of image like data with shape of input data array where errant pixels are now masked based on the set threshold
+    clean_data (3d masked array): 
+        array of image like data with shape of input data array where errant pixels are now masked based on the set threshold.
+        Pixels masked or NaN on input stay masked, and masked pixels hold NaN so the removal survives np.asarray or saving.
 
     """
 
-    mean_data = np.mean(data_array, axis=0)
-    std_data = np.std(data_array, axis=0)
+    data_array = _xray_stack(data_array)
+    mean_data = data_array.mean(axis=0)
+    std_data = data_array.std(axis=0)
     print("Removing hot pixels from all data")
     with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_PROCESSORS) as executor:
         futures = [executor.submit(partial(_remove_xrays, mean_data, std_data), data) for
@@ -955,7 +972,8 @@ def remove_xrays_pool(data_array, plot=False, return_pct = False, std_factor=STD
         clean_data.append(data)
         amt_rmv.append(amt)
 
-    pct_rmv = np.array(amt_rmv) / (len(data_array[1]) * len(data_array[2])) * 100
+    clean_data = ma.stack(clean_data)  # np.array() here would drop every mask
+    pct_rmv = np.array(amt_rmv) / (data_array.shape[-2] * data_array.shape[-1]) * 100
 
     if plot == True:
         plt.figure(figsize=FIGSIZE)
@@ -975,9 +993,9 @@ def remove_xrays_pool(data_array, plot=False, return_pct = False, std_factor=STD
         plt.tight_layout()
         plt.show()
     if return_pct==True:
-        return np.array(clean_data), np.array(pct_rmv)
+        return clean_data, np.array(pct_rmv)
     else:
-        return np.array(clean_data)
+        return clean_data
 
 
 def subtract_background(data_array, mean_background, plot=True):
