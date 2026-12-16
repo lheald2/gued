@@ -1,3 +1,4 @@
+import os
 import numpy as np
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -26,7 +27,7 @@ from gued_globals import *
 
 
 #path_dcs = '/sdf/home/l/lheald2/GUED/jupyter_notebook/user_notebooks/dcs_repository/3.7MeV/'
-TABLE = pd.read_csv(PATH_DCS+'Periodic_Table.csv')
+TABLE = pd.read_csv(os.path.join(PATH_DCS, 'Periodic_Table.csv'))
 angs = '\u00C5' 
 
 def import_s():
@@ -46,7 +47,7 @@ def import_s():
     lamb=h/p
     k=2*np.pi/lamb #wave vector of the incident electron
 
-    path=PATH_DCS+'C.dat'
+    path=os.path.join(PATH_DCS, 'C.dat')
 
     with open(path,'r') as file:
         a=file.read()
@@ -85,7 +86,7 @@ def read_dat_dcs(atom_no):
     """
     
     atom_sym=no_to_sym(atom_no)
-    path=PATH_DCS+atom_sym+'.dat'
+    path=os.path.join(PATH_DCS, atom_sym+'.dat')
     with open(path,'r') as file:
         a=file.read()
     a0=a.split('\n')
@@ -1783,7 +1784,8 @@ def inspect_h5(file_name):
 
 ## Load x_ray form factors 
 form_factors={}
-with open('packages/x_ray_ff/atomic_FF_coeffs_clean.csv', 'r') as f:
+_XRAY_FF_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'packages', 'x_ray_ff', 'atomic_FF_coeffs_clean.csv')
+with open(_XRAY_FF_FILE, 'r') as f:
     lines = f.readlines()
     for line in lines:
         vals = line.split(',')
