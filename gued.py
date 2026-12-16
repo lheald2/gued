@@ -1921,6 +1921,7 @@ def normalize_to_baseline(data_array2d, min_val=50, max_val=100, return_factor=F
             
     """
 
+    data_array2d = np.array(data_array2d, dtype=float)  # work on a copy; never write NaN into the caller's array
     data_array2d[:, :25] = np.nan
     data_mean = np.nanmean(data_array2d, axis=0)
     norm_factor = np.nansum(data_mean[min_val:max_val])
