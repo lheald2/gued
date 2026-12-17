@@ -104,3 +104,53 @@ def test_iam_reaches_s12_at_90kev(gt, relabeled_90kev):
     I_at, s = gt.get_I_atomic(coor, 2, s_val=12)
     assert s.max() == pytest.approx(12)
     assert np.all(np.isfinite(I_at)) and np.all(I_at > 0)
+
+
+# --- the shipped 90 keV ELSEPA files (packages/dcs_repositiory/90keV) ---
+
+def _ratio_90_over_37(gt, z, s_points):
+    """|f(s)| at 90 keV over |f(s)| at 3.7 MeV at the same s (1/A)."""
+    gt.set_beam_energy(3700)
+    s37, f37 = gt.S_THEORY * 1e-10, gt.FORM_FACTORS[z].copy()
+    gt.set_beam_energy(90)
+    s90, f90 = gt.S_THEORY * 1e-10, gt.FORM_FACTORS[z]
+    return np.interp(s_points, s90, f90) / np.interp(s_points, s37, f37)
+
+
+def test_90kev_files_load(gt):
+    gt.set_beam_energy(90)
+    assert gt.BEAM_ENERGY == 90
+    assert gt.PATH_DCS.rstrip(os.sep).endswith("90keV")
+    assert gt.FORM_FACTORS.shape == (56, 606)
+    for sym in ("H", "C", "F", "S", "I"):
+        energy, _, _ = gt._read_elsepa(os.path.join(gt.PATH_DCS, sym + ".dat"))
+        assert energy == pytest.approx(90)
+
+
+def test_90kev_light_atoms_follow_born_scaling(gt):
+    """First Born: |f| scales with gamma at fixed s, so the ratio is gamma(90 keV)/gamma(3.7 MeV)."""
+    mc2 = 510.99895
+    born = (1 + 90 / mc2) / (1 + 3700 / mc2)
+    s = np.array([0.5, 2.0, 5.0, 8.0, 12.0])
+    for z in (6, 9):  # C, F: within about 1%
+        np.testing.assert_allclose(_ratio_90_over_37(gt, z, s), born, rtol=0.02)
+
+
+def test_90kev_iodine_departs_from_born(gt):
+    """Iodine at 90 keV is outside the Born regime; ELSEPA's partial waves give a ratio
+    3.6-8.5% below gamma scaling over s = 0.5-12 1/A (checked when the files were made)."""
+    mc2 = 510.99895
+    born = (1 + 90 / mc2) / (1 + 3700 / mc2)
+    r = _ratio_90_over_37(gt, 53, np.array([0.5, 2.0, 5.0, 8.0, 12.0])) / born
+    assert np.all(r < 0.97) and np.all(r > 0.90)
+
+
+def test_cf3i_iam_at_90kev(gt):
+    repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    coor, n = gt.load_molecular_structure(os.path.join(repo, "packages", "Molecular_coordinates") + os.sep,
+                                          "CF3I", ".csv")[:2]
+    gt.set_beam_energy(90)
+    I_at, s = gt.get_I_atomic(coor, n, s_val=12)
+    I_mol, _ = gt.get_I_molecular(coor, n, s_val=12)
+    assert np.all(np.isfinite(I_at)) and np.all(np.isfinite(I_mol))
+    assert np.all(I_at > 0)
