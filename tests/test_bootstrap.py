@@ -221,3 +221,23 @@ def test_jackknife_agrees_with_bootstrap():
     _, se_jack = gb.jackknife(data, ref)
     r = se_jack["dI_I"][3:] / se_boot[3:]
     assert 0.9 < np.median(r) < 1.15
+
+
+def test_one_image_per_delay_per_scan():
+    """With one image per delay in each scan, drift moves the reference and the delays together and partly
+    cancels in dI/I: the scan bootstrap still covers about 95%, the image bootstrap's bands are too wide."""
+    ratios, hits = [], {"scan": [], "image": []}
+    for e in range(40):
+        rng = np.random.default_rng(100 + e)
+        I, stage, scan, delays, ref, s, truth = fake_experiment(rng, n_scans=30, n_delays=12, n_pre=4, per_cell=1,
+                                                                drift=0.1, tau=30)
+        for mode, groups in (("scan", scan), ("image", np.arange(len(I)))):
+            data = gb.prepare(I, stage, groups, delays)
+            full = gb.reduce(data, ref)
+            band = gb.summarize(gb.bootstrap(data, ref, B=300, seed=e)["dI_I"], full["dI_I"])
+            hits[mode].append(((truth[4:] >= band["lo"][4:]) & (truth[4:] <= band["hi"][4:])).mean())
+        if e < 5:
+            ratios.append(gb.drift_ratio(I, stage, scan, delays, ref, B=300))
+    assert 0.90 < np.mean(hits["scan"]) < 0.99
+    assert np.mean(hits["image"]) > 0.975
+    assert np.mean(ratios) < 0.85

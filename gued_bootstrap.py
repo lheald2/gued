@@ -8,8 +8,10 @@ covariance off the replicates.
 
 Images taken close together share slow drifts in beam current, fluence, gas density and pointing, so they are
 not independent. A scan holds its own reference delays and all delays taken close in time, so resampling whole
-scans keeps that drift the way a repeat measurement would. Resampling single images ignores it and gives error
-bars that are too small whenever drift matters; compare the two with drift_ratio.
+scans keeps that drift the way a repeat measurement would. Resampling single images ignores it, and its error
+bars can be wrong either way: too small when consecutive images share a delay and its drift, too large when
+each scan takes one image per delay, since drift then moves the reference and the delays together and partly
+cancels in dI/I. Compare the two with drift_ratio.
 
 Typical use:
 
@@ -367,8 +369,12 @@ def split_half(I, stage_positions, scan_ids, delays, ref_delays, B=500, seed=0, 
 
 def drift_ratio(I, stage_positions, scan_ids, delays, ref_delays, B=500, seed=0, key="dI_I", **kw):
     """
-    Median over (delay, s) of SE from the scan bootstrap over SE from the image bootstrap. Near 1 means shot
-    noise dominates; well above 1 means drift between scans does, and image-level error bars would be too small.
+    Median over (delay, s) of SE from the scan bootstrap over SE from the image bootstrap.
+
+    Near 1: shot noise dominates and the two agree. Above 1: images taken close together at one delay share
+    drift, and image-level error bars are too small. Below 1: drift is shared by the reference and the delays
+    of a scan (typical when each scan takes one image per delay) and partly cancels in dI/I, which only the scan
+    bootstrap credits; image-level error bars are too large. Either way, use the scan bootstrap.
     """
     stage_positions = np.asarray(stage_positions)
     se = []
