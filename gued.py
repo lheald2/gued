@@ -458,6 +458,52 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
     return data_array, stage_positions, file_order, counts, current
 
 
+def get_scan_ids(file_order, stage_positions, images_per_scan=None):
+    """
+    Assigns each image to the delay scan it was taken in.
+
+    A scan is one pass of the delay stage over its positions. Call this on all images, before any filtering
+    (remove_counts), so dropped images cannot merge two scans. Scan ids are needed to resample whole scans,
+    e.g. for bootstrap error bars.
+
+    ARGUMENTS:
+
+    file_order (array):
+        image numbers from the file names, as returned by get_image_details. Their order is the acquisition order.
+    stage_positions (array):
+        stage position of each image, same length as file_order.
+
+    OPTIONAL ARGUMENTS:
+
+    images_per_scan (int):
+        Default is None: a new scan starts whenever a stage position repeats within the current scan, which suits
+        scans that visit every delay once in any order. Give the number of images per scan instead when a scan
+        revisits delays; the scan is then (file_order - min(file_order)) // images_per_scan.
+
+    RETURNS:
+
+    scan_ids (array of int):
+        scan index of each image, starting at 0, in the same order as the inputs.
+    """
+    file_order = np.asarray(file_order)
+    stage_positions = np.asarray(stage_positions)
+    if file_order.shape != stage_positions.shape:
+        raise ValueError("file_order and stage_positions must have the same length")
+    if len(np.unique(file_order)) != len(file_order):
+        raise ValueError("file_order has repeated image numbers")
+    if images_per_scan is not None:
+        return ((file_order - file_order.min()) // int(images_per_scan)).astype(int)
+    order = np.argsort(file_order, kind="stable")
+    scan_ids = np.empty(len(file_order), dtype=int)
+    scan, seen = 0, set()
+    for i in order:
+        if stage_positions[i] in seen:
+            scan, seen = scan + 1, set()
+        seen.add(stage_positions[i])
+        scan_ids[i] = scan
+    return scan_ids
+
+
 def _sort_files_multistage(file_order, ir_stage_pos, uv_stage_pos):
     """ Hidden function for sorting files for experiments with multiple stage positions"""
     uni_stage_ir = np.unique(ir_stage_pos)  # Pump-probe stage position
@@ -1586,7 +1632,7 @@ def remove_radial_outliers_pool(data_array, centers, fill_value='nan', plot=Fals
     clean_data = []
     rmv_count = []
     
-    if len(centers) > 2:
+    if np.ndim(centers) == 2:
         print("Using all center values")
         print("Removing radial outliers from all data")
         
@@ -1603,7 +1649,7 @@ def remove_radial_outliers_pool(data_array, centers, fill_value='nan', plot=Fals
             rmv = np.isnan(clean_image)
             rmv_count.append(np.sum(rmv) / (len(data_array[0][0]) * len(data_array[0][1])))
 
-    elif len(centers) == 2:
+    elif np.ndim(centers) == 1 and len(centers) == 2:
         print("Using average center")
         print("Removing radial outliers from all data")
         
@@ -1618,6 +1664,9 @@ def remove_radial_outliers_pool(data_array, centers, fill_value='nan', plot=Fals
             clean_data.append(clean_image)
             rmv = np.isnan(clean_image)
             rmv_count.append(np.sum(rmv) / (len(data_array[0][0]) * len(data_array[0][1])))
+
+    else:
+        raise ValueError("centers must be one [x, y] pair or one [x, y] per image (shape (N, 2))")
 
     clean_data = np.array(clean_data)
     rmv_count = np.array(rmv_count)*100
@@ -1725,14 +1774,14 @@ def median_filter_pool(data_array, centers, plot=True):
     
     filled_data = []
     
-    if len(centers) > 2:
+    if np.ndim(centers) == 2:
         print("Using all center values ")
         with concurrent.futures.ProcessPoolExecutor(max_workers=MAX_PROCESSORS) as executor:
             results = list(executor.map(fill_missing, centers, data_array))
         for result in results:
             filled_data.append(result)
 
-    elif len(centers) == 2:
+    elif np.ndim(centers) == 1 and len(centers) == 2:
         print("Using average center")
         with concurrent.futures.ProcessPoolExecutor(max_workers=MAX_PROCESSORS) as executor:
             futures = [executor.submit(partial(fill_missing, centers), data) for data in data_array]
@@ -1740,6 +1789,9 @@ def median_filter_pool(data_array, centers, plot=True):
 
         for result in results:
             filled_data.append(result)
+
+    else:
+        raise ValueError("centers must be one [x, y] pair or one [x, y] per image (shape (N, 2))")
 
     filled_data = np.array(filled_data)
     print("Done filling nan values, starting median filter")
@@ -1855,7 +1907,7 @@ def get_azimuthal_average_pool(data_array, centers, normalize=False, plot=False,
     std_data = []
     s_ranges = []
 
-    if len(centers) > 2:
+    if np.ndim(centers) == 2:
         print("Using all center values ")
         print("Calculating azimuthal average for all data")
         with concurrent.futures.ProcessPoolExecutor(max_workers=MAX_PROCESSORS) as executor:
@@ -1867,7 +1919,7 @@ def get_azimuthal_average_pool(data_array, centers, normalize=False, plot=False,
             std_data.append(std)
             s_ranges.append(s)
 
-    elif len(centers) == 2:
+    elif np.ndim(centers) == 1 and len(centers) == 2:
         print("Using average center")
         print("Calculating azimuthal average for all data")
         with concurrent.futures.ProcessPoolExecutor(max_workers=MAX_PROCESSORS) as executor:
@@ -1882,6 +1934,9 @@ def get_azimuthal_average_pool(data_array, centers, normalize=False, plot=False,
             average_data.append(ave)
             std_data.append(std)
             s_ranges.append(s)
+
+    else:
+        raise ValueError("centers must be one [x, y] pair or one [x, y] per image (shape (N, 2))")
 
     average_data = np.array(average_data)
     std_data = np.array(std_data)
