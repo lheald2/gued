@@ -114,8 +114,10 @@ def sym_to_no(atom_symbol):
         atomic number
     """
     
-    n=np.where(TABLE['Symbol']==atom_symbol)
-    atom_number = int(n[0]+1)
+    n=np.where(TABLE['Symbol']==atom_symbol)[0]
+    if len(n) == 0:
+        raise ValueError(f"Unknown atomic symbol: {atom_symbol!r}")
+    atom_number = int(n[0])+1  # n[0] is a scalar; int() of a 1-element array fails under NumPy 2
     return atom_number
 
 
@@ -256,8 +258,7 @@ def _load_xyz(xyz_file):
             coordinates.append(string)
         except Exception:
             pass    
-    atom_sum = coordinates[0]
-    atom_sum = int(np.array(atom_sum))
+    atom_sum = int(coordinates[0][0])  # first line holds the atom count; int() of a 1-element array fails under NumPy 2
     coordinates = np.array(coordinates[2:])
 
     return coordinates, atom_sum
