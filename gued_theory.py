@@ -1787,9 +1787,9 @@ with open('packages/x_ray_ff/atomic_FF_coeffs_clean.csv', 'r') as f:
     lines = f.readlines()
     for line in lines:
         vals = line.split(',')
-        element = vals[0]
+        symbol = vals[0]  # not `element`: that name is mendeleev's element(), used by get_bonds
         coeffs = [float(val) for val in vals[1:]]
-        form_factors[element] = coeffs
+        form_factors[symbol] = coeffs
 
 def load_form_factor(element):
     """ 
