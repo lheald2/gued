@@ -5,6 +5,7 @@ import pandas as pd
 import sys
 import h5py
 import re
+from scipy import constants
 from collections import defaultdict
 sys.path.append('packages')
 import warnings
@@ -30,73 +31,107 @@ from gued_globals import *
 TABLE = pd.read_csv(os.path.join(PATH_DCS, 'Periodic_Table.csv'))
 angs = '\u00C5' 
 
-def import_s():
-    """ This functions uses the C.dat files as an example file to generate values of s for the simulation calculations. 
-    
+def electron_wavelength(energy_kev):
+    """Relativistic de Broglie wavelength of an electron, in Angstrom.
+
+    ARGUMENTS:
+
+    energy_kev (float or array):
+        kinetic energy in keV (90 for 90 keV, 3700 for 3.7 MeV)
+
     RETURNS:
 
-    s (array) = array of s values which correspond to calculated scattering intensities for each atom.
+    wavelength (float or array):
+        lambda = h c / sqrt(E^2 + 2 E m c^2), in Angstrom. 90 keV gives 0.03919, 3.7 MeV gives 0.002966.
     """
-    
-    qe=1.602176565e-19 
-    me=9.10938291e-31
-    c=299792458 
-    h=6.62606957e-34
-    E=3700000*qe+me*c**2 #kinetic energy=3.7MeV
-    p=(E**2/c**2-me**2*c**2)**0.5
-    lamb=h/p
-    k=2*np.pi/lamb #wave vector of the incident electron
-
-    path=os.path.join(PATH_DCS, 'C.dat')
-
-    with open(path,'r') as file:
-        a=file.read()
-
-    a0=a.split('\n')
-    theta_deg=np.empty(130)
-
-    for i in range(130):
-        a31=str(a0[31+i]).split(' ')
-        theta_deg[i]=a31[2]
-    
-    theta=theta_deg*np.pi/180
-    S=2*k*np.sin(0.5*theta)
-    s=np.array(S)
-    return s
+    mc2 = constants.m_e * constants.c**2 / (constants.e * 1e3)  # electron rest energy, keV
+    hc = constants.h * constants.c / (constants.e * 1e3) * 1e10  # keV Angstrom
+    energy_kev = np.asarray(energy_kev, dtype=float)
+    return hc / np.sqrt(energy_kev**2 + 2 * energy_kev * mc2)
 
 
-def read_dat_dcs(atom_no):
+def dcs_folder_label(energy_kev):
+    """Folder name for a beam energy: 3700 -> '3.7MeV', 90 -> '90keV'."""
+    if energy_kev >= 1000:
+        return f"{energy_kev / 1000:g}MeV"
+    return f"{energy_kev:g}keV"
+
+
+def default_dcs_path(energy_kev):
+    """Folder of ELSEPA .dat files shipped with gued for a beam energy (it may not exist yet)."""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'packages', 'dcs_repositiory',
+                        dcs_folder_label(energy_kev), '')
+
+
+def _read_elsepa(path):
+    """Reads an ELSEPA .dat file. Returns (kinetic energy in keV, theta in degrees, DCS in cm^2/sr)."""
+    with open(path, 'r') as file:
+        header = file.read()
+    match = re.search(r'Kinetic energy\s*=\s*([0-9.Ee+-]+)\s*eV', header)
+    if match is None:
+        raise ValueError(f"No 'Kinetic energy = ... eV' line in {path}; is this an ELSEPA DCS file?")
+    energy_kev = float(match.group(1)) / 1e3
+    table = np.loadtxt(path, comments='#')
+    return energy_kev, table[:, 0], table[:, 2]
+
+
+def _check_energy(file_energy_kev, energy_kev, path):
+    if energy_kev is not None and not np.isclose(file_energy_kev, energy_kev, rtol=1e-3):
+        raise ValueError(f"{path} is for {file_energy_kev:g} keV but the beam energy is {energy_kev:g} keV. "
+                         f"Set PATH_DCS to ELSEPA files for {energy_kev:g} keV.")
+
+
+def import_s(path_dcs=None, energy_kev=None):
+    """ Uses the C.dat file to generate the values of s for the simulation calculations.
+
+    OPTIONAL ARGUMENTS:
+
+    path_dcs (str):
+        folder of ELSEPA .dat files. Default is PATH_DCS.
+    energy_kev (float):
+        expected beam energy in keV. Default is BEAM_ENERGY. Raises ValueError if the file was made for another energy.
+
+    RETURNS:
+
+    s (array) = s values (1/m) at the tabulated angles, s = 2 k sin(theta/2), using the energy in the file header.
+    """
+    path_dcs = PATH_DCS if path_dcs is None else path_dcs
+    energy_kev = BEAM_ENERGY if energy_kev is None else energy_kev
+    path = os.path.join(path_dcs, 'C.dat')
+    file_energy_kev, theta_deg, _ = _read_elsepa(path)
+    _check_energy(file_energy_kev, energy_kev, path)
+    k = 2 * np.pi / (electron_wavelength(file_energy_kev) * 1e-10)  # wave vector of the incident electron, 1/m
+    theta = theta_deg * np.pi / 180
+    return 2 * k * np.sin(0.5 * theta)
+
+
+def read_dat_dcs(atom_no, path_dcs=None, energy_kev=None):
     """ 
     Reads in the scattering intensity (form factors) for each atom in the molecule of interest from the .dat files calculated using ELSEPA. 
     
     ARGUMENTS: 
 
     atom_no (int):
-        maximum atomic number of interest (default value is 55)
-    
-    GLOBAL VARIABLES:
+        atomic number
 
-    PATH_DCS (string):
-        path to the folder containing the .dat files
+    OPTIONAL ARGUMENTS:
+
+    path_dcs (str):
+        folder of ELSEPA .dat files. Default is PATH_DCS.
+    energy_kev (float):
+        expected beam energy in keV. Default is BEAM_ENERGY.
     
     RETURNS:
 
     data (array):
-        values of the scattering intensities in cm taken from the .dat files. 
+        |f| in cm, the square root of the DCS, at every angle in the file.
     """
-    
-    atom_sym=no_to_sym(atom_no)
-    path=os.path.join(PATH_DCS, atom_sym+'.dat')
-    with open(path,'r') as file:
-        a=file.read()
-    a0=a.split('\n')
-    data=np.empty(130)
-    for i in range(130):
-        a31=str(a0[31+i]).split(' ')
-        #print(a31)
-        data[i]=a31[6]
-    #print(data)
-    return data**0.5 ## returns in cm
+    path_dcs = PATH_DCS if path_dcs is None else path_dcs
+    energy_kev = BEAM_ENERGY if energy_kev is None else energy_kev
+    path = os.path.join(path_dcs, no_to_sym(atom_no)+'.dat')
+    file_energy_kev, _, dcs = _read_elsepa(path)
+    _check_energy(file_energy_kev, energy_kev, path)
+    return dcs**0.5 ## returns in cm
 
 
 def sym_to_no(atom_symbol):
@@ -138,24 +173,57 @@ def no_to_sym(atom_number):
     return atom_symbol
 
 
-def import_DCS(max_at_no=55):
+def import_DCS(max_at_no=55, path_dcs=None, energy_kev=None):
     """ 
     Uses read_dat_dcs to get the form factors for all the atoms available. 
     
-    ARGUMENTS: 
+    OPTIONAL ARGUMENTS: 
+    
     max_at_no (int):
         maximum atomic number of interest (default value is 55)
-    
+    path_dcs (str):
+        folder of ELSEPA .dat files. Default is PATH_DCS.
+    energy_kev (float):
+        expected beam energy in keV. Default is BEAM_ENERGY.
+
     RETURNS:
 
     f (array):
-        form factors for all atoms
+        form factors for all atoms, shape (max_at_no + 1, number of angles); row Z is atomic number Z
     """
-    
-    f=np.empty((max_at_no+1,130))
-    for i in range(max_at_no):
-        f[i+1]=read_dat_dcs(i+1)
+    rows = [read_dat_dcs(z, path_dcs, energy_kev) for z in range(1, max_at_no+1)]
+    if len({len(r) for r in rows}) != 1:
+        raise ValueError("ELSEPA files in the DCS folder do not share one angle grid")
+    f=np.empty((max_at_no+1, len(rows[0])))
+    f[1:] = rows
     return f
+
+
+def set_beam_energy(energy_kev, path_dcs=None):
+    """Switches the electron form factors to another beam energy.
+
+    Reloads FORM_FACTORS and S_THEORY from the ELSEPA files for that energy, so every IAM function after this call
+    uses them.
+
+    ARGUMENTS:
+
+    energy_kev (float):
+        kinetic energy in keV, e.g. 90 or 3700
+
+    OPTIONAL ARGUMENTS:
+
+    path_dcs (str):
+        folder of ELSEPA .dat files for this energy. Default is packages/dcs_repositiory/<label>/, e.g. 90keV.
+    """
+    global BEAM_ENERGY, PATH_DCS, FORM_FACTORS, S_THEORY
+    path_dcs = default_dcs_path(energy_kev) if path_dcs is None else path_dcs
+    if not os.path.isfile(os.path.join(path_dcs, 'C.dat')):
+        raise FileNotFoundError(f"No ELSEPA files for {energy_kev:g} keV in {path_dcs}. Generate them with ELSEPA "
+                                f"(one <element>.dat per atom) or pass path_dcs.")
+    form_factors_new = import_DCS(path_dcs=path_dcs, energy_kev=energy_kev)
+    s_new = import_s(path_dcs=path_dcs, energy_kev=energy_kev)
+    BEAM_ENERGY, PATH_DCS, FORM_FACTORS, S_THEORY = energy_kev, path_dcs, form_factors_new, s_new
+
 
 # Set up Constants
 FORM_FACTORS = import_DCS()
@@ -545,7 +613,7 @@ def get_I_atomic(coor, atom_sum, s_val=12):
         I_at = 0
         amps = FORM_FACTORS[int(coor[i,4])]
         #print(amps)
-        interp_amps = interp.interp1d(s_angstrom[0:125], amps[0:125])
+        interp_amps = interp.interp1d(s_angstrom, amps)
         amps_new = interp_amps(s_new)
         for k in range(len(amps_new)):
             f_new = amps_new[k]
@@ -605,8 +673,8 @@ def get_I_molecular(coor, atom_sum, s_val=12):
                 #print(f"bond length between {coor[i, 0]} and {coor[j, 0]} = {r_ij}")
                 amps_i = FORM_FACTORS[int(coor[i,4])]
                 amps_j = FORM_FACTORS[int(coor[j,4])]
-                interp_amps_i = interp.interp1d(s_angstrom[0:125], amps_i[0:125])
-                interp_amps_j = interp.interp1d(s_angstrom[0:125], amps_j[0:125])
+                interp_amps_i = interp.interp1d(s_angstrom, amps_i)
+                interp_amps_j = interp.interp1d(s_angstrom, amps_j)
                 amps_new_i = interp_amps_i(s_new)
                 amps_new_j = interp_amps_j(s_new)
                 #print(len(amps_new_j))
@@ -1562,7 +1630,7 @@ def get_exp_sM_PDF(coor, atom_sum, s_exp, dI, freq_filter=False, polyfit=False, 
         I_at = 0
         amps = FORM_FACTORS[int(coor[i,4])]
         #print(amps)
-        interp_amps = interp.interp1d(s_angstrom[0:125], amps[0:125])
+        interp_amps = interp.interp1d(s_angstrom, amps)
         amps_new = interp_amps(s_exp)
         for k in range(len(amps_new)):
             f_new = amps_new[k]

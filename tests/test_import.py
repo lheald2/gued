@@ -46,7 +46,7 @@ def test_form_factors_loaded(tmp_path):
     code = (
         "import gued_theory as gt;"
         "assert gt.FORM_FACTORS.shape[0] >= 54, gt.FORM_FACTORS.shape;"
-        "assert gt.S_THEORY.size == 130;"
+        "assert gt.S_THEORY.size == gt.FORM_FACTORS.shape[1] >= 130;"
         "assert 'C' in gt.form_factors and 'I' in gt.form_factors"
     )
     r = _run(code, cwd=tmp_path)
