@@ -168,3 +168,7 @@ cython_debug/
 *.npz
 *.mat
 !packages/Molecular_coordinates/training_set.h5
+
+# Output of the sample input files
+samples/demo_data/
+samples/*.png

@@ -3,7 +3,7 @@ cannot make the gued tests pass or fail for the wrong reason."""
 
 import numpy as np
 
-from synthetic import CF3I, form_factor, iam, make_synthetic_ued
+from gued.datasets import CF3I, form_factor, iam, make_synthetic_ued
 
 
 def test_layout(synthetic):

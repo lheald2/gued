@@ -22,7 +22,7 @@ for p in (str(REPO), str(TESTS)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from synthetic import make_synthetic_ued  # noqa: E402
+from gued.datasets import make_synthetic_ued  # noqa: E402
 
 # Real data is opt-in and never part of the repo. Point this at a folder of
 # ANDOR tifs, e.g. GUED_REAL_DATA=/path/to/tifs pytest -m realdata

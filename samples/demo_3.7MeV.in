@@ -1,0 +1,44 @@
+! Demo on synthetic CF3I images. Make the images first, from the repository root:
+!     python -m gued.datasets samples/demo_data
+!     gued samples/demo_3.7MeV.in
+! Takes a minute or two. The images use simplified scattering factors, so compare shapes, not absolute values.
+
+$experiment
+beam_energy      3700          ! keV
+data_dir         demo_data     ! relative to this file
+file_pattern     */*.tif
+images_per_run   50
+nproc            4
+$end
+
+$image
+center_guess     127 133        ! x y, pixels
+threshold        14300          ! counts on the ring used to find the center
+disk_radius      3
+mask_center      127 133
+mask_radius      17
+$end
+
+$reduction
+norm_range       50 100        ! pixels
+n_ref            2             ! the two delays before time zero
+t0_stage         100.75        ! mm
+delay_sign       1             ! delay grows with stage position
+s_per_pixel      0.09788       ! 1/Angstrom
+$end
+
+$theory
+molecule         CF3I.csv      ! shipped with gued
+s_max            12
+$end
+
+$bootstrap
+n_boot           500
+resample         scan
+random_seed      123
+$end
+
+$output
+h5_file          demo_output.h5
+plot             1
+$end

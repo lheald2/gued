@@ -1,6 +1,8 @@
-"""Synthetic gas-phase UED data for the gued test suite.
+"""Synthetic gas-phase UED data for the tests, the sample input files and the tutorials.
 
-Builds small detector images with a known beam center and a known
+    python -m gued.datasets samples/demo_data
+
+writes the images that samples/demo_3.7MeV.in reads. Builds small detector images with a known beam center and a known
 diffraction signal, so tests can check gued against ground truth without
 shipping any real data. Pure numpy: nothing here imports gued, so the code
 under test never checks itself.
@@ -211,3 +213,19 @@ def _write_tifs(data, root):
             path = folder / name
             tifffile.imwrite(path, data.images[i])
             run.files.append(str(path))
+
+
+def make_demo(folder=None):
+    """The demo data set: 20 scans of 5 delays, one 256 x 256 image each. Writes the images if folder is given."""
+    return make_synthetic_ued(root=folder, shape=(256, 256), center=(126.6, 133.4), beam_block_radius=16.0,
+                              run_names=tuple(str(k) for k in range(1, 21)), images_per_delay_per_run=1)
+
+
+if __name__ == "__main__":
+    import sys
+    if len(sys.argv) != 2:
+        sys.exit("usage: python -m gued.datasets FOLDER")
+    if Path(sys.argv[1]).exists() and any(Path(sys.argv[1]).iterdir()):
+        sys.exit(f"{sys.argv[1]} is not empty; choose a new folder")
+    demo = make_demo(sys.argv[1])
+    print(f"Wrote {len(demo.files)} images to {sys.argv[1]}")

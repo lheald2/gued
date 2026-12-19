@@ -53,6 +53,7 @@ from .reduction.normalize import (
 from .reduction.filters import (
     poly_fit, bandpass_filter,
 )
+from .reduction.delays import reference_stages, stage_to_delay
 from .utils.data_io import (
     save_data, add_to_h5, read_combined_data, _print_h5_structure, inspect_h5, clean_h5,
 )

@@ -4,13 +4,62 @@ Written by Lauren F Heald
 Email: lauren.f.heald@gmail.com | LinkedIn: https://www.linkedin.com/in/lauren-heald/
 
 ## About:
-This package was created for data processing and analysis for experiments conducted at the MeV-UED facility at the Linac Coherent Light Source at the Stanford Linear Accelerator. The main packages, `gued.py` and `gued_theory.py` contain all the relevant functions for data processing, and each Jupyter Notebook serves a specific function for cleaning, processing, and saving image based scattering data. This package is developed and maintained by Lauren F. Heald, PhD.
+This package was created for data processing and analysis for experiments conducted at the MeV-UED facility at the Linac Coherent Light Source at the Stanford Linear Accelerator. The `gued` package holds the functions for processing images, reducing them to ΔI/I with error bars, and simulating scattering. A whole run is described by one input file and started from the command line. This package is developed and maintained by Lauren F. Heald, PhD.
 
 ### Current Status:
   The package has been rigorously tested with multiple data sets collected at the MeV-UED facility. However, updates are posted often as lessons are learned and new tricks are implemented. Please note, this package is meant to serve as a backbone for data processing, but further noise reduction and analysis are encouraged. If you have questions or concerns, email Lauren Heald at lauren.f.heald@gmail.com with subject line "GUED Help". 
 
-## Current Functionality
-Different notebooks within the repository serve different purposes but the general data processing pipeline is outlined below (as found in `Fast_Analysis.py`).
+## Installation
+From a copy of this repository, with Python 3.10 or newer:
+
+    pip install -e ".[theory]"
+
+Leave out `[theory]` if you only process images.
+
+## Quick start
+Make a small synthetic data set and run the whole analysis on it (a minute or two):
+
+    python -m gued.datasets samples/demo_data
+    gued samples/demo_3.7MeV.in
+
+This writes `samples/demo_output.h5` and a plot, `samples/demo_output.png`. For your own data, copy `samples/cf3i_90keV.in` and fill in the values marked SET.
+
+    gued run.in                                  # everything the input file has values for
+    gued run.in --job process                    # images to azimuthal averages only
+    gued run.in --job bootstrap --n_boot 200     # redo one job with a changed value
+    gued --help                                  # every key and its default
+
+* An input file is made of `$section ... $end` blocks, with `!` starting a comment. Paths are relative to the file.
+* An unknown key stops the run, so a typo cannot change results unnoticed.
+* `t0_stage`, `delay_sign` and `n_ref` have no defaults. The reference is the `n_ref` earliest delays, all before time zero.
+* Processed images are never overwritten. The later jobs replace their own earlier results.
+* Every group in the `.h5` file stores all parameters, the gued version and the git commit.
+
+| Group in the .h5 file | Contents |
+| --- | --- |
+| `processed` | per-image I(s), centers, stage positions, file numbers and scan ids |
+| `reduced` | mean I(s) per delay, the reference, ΔI/I and ΔsM |
+| `theory` | I_at, I_mol and sM of the molecule at the beam energy |
+| `bootstrap` | standard errors and 95% bands of ΔI/I and ΔsM |
+
+The error bars cover what varies between scans. They do not cover errors shared by all images. In particular, the background is taken from the image corners; if scattering reaches the corners, too much is subtracted and ΔI/I comes out too large at high s.
+
+## Package layout
+
+| Module | Contents |
+| --- | --- |
+| `gued.image` | reading images, background, x-ray hits, masks, centers, azimuthal average |
+| `gued.reduction` | normalization, baselines, delays and reference |
+| `gued.process`, `gued.jobs` | a whole data set, and the jobs behind the command line |
+| `gued.statistics.bootstrap` | bootstrap error bars and checks on them |
+| `gued.theory` | form factors by beam energy, structures, scattering simulations, sM and PDF |
+| `gued.settings` | values that change from experiment to experiment |
+| `legacy/` | the original notebooks |
+
+The functions are also available directly, as `gued.find_center_pool` and so on, and the old names `gued_theory`, `gued_bootstrap` and `process_all` still import.
+
+## Processing steps
+The general data processing pipeline is outlined below.
 1. __Import all images__
     * Function called `gued.get_image_details` is used to load in all .tif files in the specified folder of interest. The function returns the images as a 3D data array, a 1D array of stage positions, file order, and total counts per image.
 
@@ -64,48 +113,18 @@ Additional notebooks are included for other key purposes and are discussed below
 
 ## Usage: 
 
-The first step when using this package at a MeV-UED experiment is to use `Set_up_Globals.ipynb` file to test and optimize the __global variables__ stored in `gued_globals.py`. These variables need to be adjusted for each experiment. This notebook uses the average of all the data and plots examples to see if your variables are set properly. Once the global variables are set, move on to the `Fast_Analysis.ipynb` notebook for processing pump/probe data. 
+In scripts and notebooks, set the values for your experiment before calling the functions:
 
-    Example of a `gued_globals.py` file:
-```### Global Variables for s1 data set
+    import gued
+    gued.update_settings(CENTER_GUESS=(465, 475), THRESHOLD=3000, MASK_CENTER=[525, 515], MASK_RADIUS=50)
 
-# Variable for reading files
-SEPARATORS = ['-', '_']
+`gued.settings` lists every name with its default. Older notebooks write these values to a `gued_globals.py` file, which is still used if Python can import it.
 
-# Variables for Center Finding Algorithm
-CENTER_GUESS = (460, 460)
-RADIUS_GUESS = 35
-DISK_RADIUS = 3
-THRESHOLD = 150 # When average data, set to 0
-
-# Variable for Generating Background
-CORNER_RADIUS = 20
-CHECK_NUMBER = 50
-
-# Variables for Masking
-MASK_CENTER = [475, 475]
-MASK_RADIUS = 40
-ADDED_MASK = [[440, 435, 30], [460, 450, 30]]
-
-# Used throughout code as the threshold for cutting out date. This is the default value but other values can be set for the functions using
-# std_factor = 4
-STD_FACTOR = 3
-
-# Specifies the maximum number of workers to be used when running concurrent.futures
-MAX_PROCESSORS = 6
-
-# Adjust figure size 
-FIGSIZE = (12,4)
-
-# Path for Theory Package
-PATH_DCS = 'gued_package\\GUED_Analysis\\packages\\dcs_repositiory\\3.7MeV\\'
-```
-
-An example notebook named `Fast_Analysis.ipynb` should be run as the second step in the data processing. This notebook applies and plots all the above steps after having averaged based on the stage position associated with the data. This notebook will get you to the ΔI/I. 
+The original notebooks are in `legacy/`; see the README there for how to run them. `Set_up_Globals.ipynb` tests the settings on the average of all the data. `Fast_Analysis.ipynb` applies and plots all the steps above after averaging by stage position, up to the ΔI/I.
 
 Another useful notebook is the `Tracking_LabTime.ipynb` notebook which allows for visualization of experimental drifts (i.e., center drifts) by grouping images based on acquisition time. 
 
-Once the global variables are set, it is possible to run all the functions above on a large data set using the `process_all.py` file. This file interatively processes images following the above steps (without averaging based on stage position) and saves the total scattering and stage positions to an h5 file. Running __2000__ images takes __~ 25 minutes__ on a personal laptop. 
+Once the global variables are set, it is possible to run all the functions above on a large data set using the `gued` command or `gued.process.process_files`. It iteratively processes images following the above steps (without averaging based on stage position) and saves the total scattering and stage positions to an h5 file. Running __2000__ images takes __~ 25 minutes__ on a personal laptop. 
 
 After processing all of the images and saving to an .h5 file, it can be useful to check drifts with respect to lab time. An example of tracking drifts in t0 with respect to labtime is done in the `T0_Analysis.ipynb` notebook. The data is broken up into groups and the rise time is fit to the different subsets of data to look for changes due to drifts during the data collection.
 
@@ -142,5 +161,4 @@ If you're interested in learning more about gas-phase ultrafast electron diffrac
 
 ## Dependencies:
 
-__* numpy  *  scipy  *  matplotlib  *  pandas  *  tifffile  *  skimage  *  concurrent  *  h5py  *  glob  *  functools *__  
-
+Listed in `pyproject.toml`: numpy, scipy, pandas, h5py, scikit-image, tifffile and matplotlib, plus mendeleev, colour and Pillow for `gued.theory`.

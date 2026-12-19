@@ -25,6 +25,9 @@ dependencies = [
 theory = ["mendeleev", "colour", "Pillow"]
 dev = ["gued[theory]", "pytest"]
 
+[project.scripts]
+gued = "gued.cli:main"
+
 [project.urls]
 Repository = "https://github.com/lheald2/gued"
 

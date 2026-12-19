@@ -1,0 +1,46 @@
+! Template for a 90 keV CF3I experiment. The values marked SET are placeholders: take them from your own data.
+! Without t0_stage, delay_sign and n_ref, gued processes the images and runs the theory, and skips the rest.
+
+$experiment
+beam_energy      90            ! keV
+data_dir         data          ! SET: folder of images, relative to this file
+file_pattern     **/*.tif
+max_images       0             ! 0 keeps all
+nproc            8
+$end
+
+$image
+center_guess     465 475       ! SET: x y, pixels
+threshold        3000          ! SET: counts on the ring used to find the center
+disk_radius      3
+corner_radius    20
+check_number     50
+mask_center      525 515       ! SET
+mask_radius      50            ! SET
+! added_mask     578 505 50  472 554 50     more circles, as x y radius triples
+std_factor       3
+$end
+
+$reduction
+norm_range       50 100        ! pixels
+! n_ref          5             SET: number of delays before time zero to pool into the reference
+! t0_stage       0.0           SET: stage position of time zero, mm
+! delay_sign     1             SET: 1 if the delay grows with stage position, -1 if it falls
+! s_per_pixel    0.02          SET: 1/Angstrom, needed for dsM
+$end
+
+$theory
+molecule         CF3I.csv
+s_max            12
+$end
+
+$bootstrap
+n_boot           1000
+resample         scan
+random_seed      123
+$end
+
+$output
+h5_file          cf3i_processed.h5
+plot             0
+$end
