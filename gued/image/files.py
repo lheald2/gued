@@ -1,5 +1,7 @@
 """Read detector images, sort them by acquisition order, label delay scans and drop images with bad counts."""
 
+import re
+
 import numpy as np
 from tifffile import tifffile as tf
 import matplotlib.pyplot as plt
@@ -253,7 +255,6 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
         One dimensional numpy array of length N containing the data after summing over each array element.
 
     """
-    data_array = tf.imread(file_names)  # construct array containing files
     if multistage == True:
         try:
             ir_stage_pos = []
@@ -262,7 +263,7 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
             current = []
             try:
                 for file in file_names:
-                    string = list(map(str, file.split("\\")))
+                    string = list(map(str, re.split(r"[\\/]", file)))
                     string = list(map(str, string[-1].split("_")))
                     file_number = int(string[1])
                     file_order.append(file_number)
@@ -293,7 +294,7 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
 
         if sort == True:
             temp_idx = _sort_files_multistage(file_order, ir_stage_pos, uv_stage_pos)
-            data_array = data_array[temp_idx]
+            file_names = [file_names[i] for i in temp_idx]  # images are read below, in this order
             stage_positions = stage_positions[temp_idx]
             file_order = file_order[temp_idx]
             current = current[temp_idx]
@@ -307,8 +308,11 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
                 counts = _get_counts(data_array)
                 stage_positions = stage_positions[min_val:max_val]
                 file_order = file_order[min_val:max_val]
+                current = current[min_val:max_val]
             else:
                 print("Max value is larger than the size of the data range, returning all data")
+                data_array = tf.imread(file_names)
+                counts = _get_counts(data_array)
    
         elif filter_data == False:
             data_array = tf.imread(file_names)  # construct array containing files
@@ -349,7 +353,7 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
             current = []
             try:
                 for file in file_names:
-                    string = list(map(str, file.split("/")))
+                    string = list(map(str, re.split(r"[\\/]", file)))
                     string = list(map(str, string[-1].split("_")))
                     file_number = int(string[1])
                     file_order.append(file_number)
@@ -368,7 +372,7 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
 
         if sort == True:
             temp_idx = _sort_files(file_order, stage_positions)
-            data_array = data_array[temp_idx]
+            file_names = [file_names[i] for i in temp_idx]  # images are read below, in this order
             stage_positions = stage_positions[temp_idx]
             file_order = file_order[temp_idx]
             current = current[temp_idx]
@@ -380,10 +384,13 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
             if max_val < len(file_names):
                 data_array = tf.imread(file_names[min_val:max_val])  # construct array containing files
                 counts = _get_counts(data_array)
-                stage_pos = stage_pos[min_val:max_val]
+                stage_positions = stage_positions[min_val:max_val]
                 file_order = file_order[min_val:max_val]
+                current = current[min_val:max_val]
             else:
                 print("Max value is larger than the size of the data range, returning all data")
+                data_array = tf.imread(file_names)
+                counts = _get_counts(data_array)
    
         elif filter_data == False:
             data_array = tf.imread(file_names)  # construct array containing files
@@ -413,7 +420,7 @@ def get_image_details_keV(file_names, sort=False, multistage=False, filter_data=
             plt.tight_layout()
             plt.show()
 
-            _show_counts(stage_pos, counts)
+            _show_counts(stage_positions, counts)
 
     return data_array, stage_positions, file_order, counts, current
 
@@ -487,8 +494,7 @@ def _sort_files_multistage(file_order, ir_stage_pos, uv_stage_pos):
         idx_temp = np.argsort(file_numbers)
         # print(file_numbers[idx_temp])
         idx_list.append(stage_idx[idx_temp])
-    idx_list = np.array(idx_list)
-    idx_list = np.reshape(idx_list, len(stage_positions))
+    idx_list = np.concatenate(idx_list)  # delays may have different numbers of images
     return idx_list
 
 
@@ -506,8 +512,7 @@ def _sort_files(file_order, stage_positions):
         idx_temp = np.argsort(file_numbers)
         # print(file_numbers[idx_temp])
         idx_list.append(stage_idx[idx_temp])
-    idx_list = np.array(idx_list)
-    idx_list = np.reshape(idx_list, len(stage_positions))
+    idx_list = np.concatenate(idx_list)  # delays may have different numbers of images
     return idx_list
 
 
