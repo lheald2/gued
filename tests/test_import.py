@@ -55,7 +55,7 @@ def test_form_factors_loaded(tmp_path):
 
 def test_path_dcs_points_inside_repo():
     r = _run(
-        "import os, gued_globals as g;"
+        "import os, gued as g;"
         "print(os.path.isfile(os.path.join(g.PATH_DCS, 'C.dat')))",
         cwd=REPO,
     )

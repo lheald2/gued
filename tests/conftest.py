@@ -1,8 +1,7 @@
 """Shared fixtures for the gued tests.
 
-gued reads its settings from gued_globals.py through `from gued_globals import *`,
-so each name lands in the gued module namespace. The `gued_synth` fixture
-monkeypatches those names to fit the 128 x 128 synthetic images and restores
+gued reads its settings from gued.settings, also reachable as gued.NAME. The
+`gued_synth` fixture monkeypatches those names to fit the 128 x 128 synthetic images and restores
 them after each test.
 """
 

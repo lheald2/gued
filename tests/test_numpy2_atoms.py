@@ -28,10 +28,6 @@ def gt():
     cwd = os.getcwd()
     os.chdir(REPO)
     try:
-        import gued_globals
-
-        if not os.path.isdir(gued_globals.PATH_DCS):
-            gued_globals.PATH_DCS = "packages/dcs_repositiory/3.7MeV/"
         import gued_theory
     finally:
         os.chdir(cwd)
@@ -55,13 +51,13 @@ def test_unknown_symbol(gt):
 
 
 def test_load_molecule(gt):
-    coor, atom_sum = gt.load_molecular_structure(str(REPO / "packages" / "Molecular_coordinates") + os.sep, "CF3I", file_type=".csv")[:2]
+    coor, atom_sum = gt.load_molecular_structure(str(REPO / "gued" / "data" / "molecules") + os.sep, "CF3I", file_type=".csv")[:2]
     assert atom_sum == 5
     np.testing.assert_array_equal(coor[:, 4].astype(float), [6, 53, 9, 9, 9])
 
 
 def test_load_xyz(gt):
-    path = str(REPO / "packages" / "Molecular_coordinates") + os.sep
+    path = str(REPO / "gued" / "data" / "molecules") + os.sep
     coor, atom_sum = gt.load_molecular_structure(path, "C2H4", file_type=".xyz")[:2]
     assert atom_sum == 6
     assert sorted(coor[:, 4].astype(float)) == [1, 1, 1, 1, 6, 6]

@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gued"
+dynamic = ["version"]
+description = "Processing and analysis of ultrafast electron diffraction data"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE.md"]
+authors = [{ name = "Lauren F. Heald" }]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy",
+    "scipy",
+    "pandas",
+    "h5py",
+    "scikit-image",
+    "tifffile",
+    "matplotlib",
+]
+
+[project.optional-dependencies]
+theory = ["mendeleev", "colour", "Pillow"]
+dev = ["gued[theory]", "pytest"]
+
+[project.urls]
+Repository = "https://github.com/lheald2/gued"
+
+[tool.setuptools]
+py-modules = ["gued_theory", "gued_bootstrap", "process_all"]  # old import names
+
+[tool.setuptools.packages.find]
+include = ["gued*"]
+
+[tool.setuptools.package-data]
+gued = ["data/**/*"]
+
+[tool.setuptools.dynamic]
+version = { attr = "gued._version.__version__" }

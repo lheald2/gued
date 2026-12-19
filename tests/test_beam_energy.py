@@ -62,7 +62,7 @@ def test_missing_energy_folder(gt, tmp_path):
 def test_folder_label(gt):
     assert gt.dcs_folder_label(3700) == "3.7MeV"
     assert gt.dcs_folder_label(90) == "90keV"
-    assert gt.default_dcs_path(90).rstrip(os.sep).endswith(os.path.join("dcs_repositiory", "90keV"))
+    assert gt.default_dcs_path(90).rstrip(os.sep).endswith(os.path.join("form_factors", "90keV"))
 
 
 @pytest.fixture
@@ -106,7 +106,7 @@ def test_iam_reaches_s12_at_90kev(gt, relabeled_90kev):
     assert np.all(np.isfinite(I_at)) and np.all(I_at > 0)
 
 
-# --- the shipped 90 keV ELSEPA files (packages/dcs_repositiory/90keV) ---
+# --- the shipped 90 keV ELSEPA files (gued/data/form_factors/90keV) ---
 
 def _ratio_90_over_37(gt, z, s_points):
     """|f(s)| at 90 keV over |f(s)| at 3.7 MeV at the same s (1/A)."""
@@ -147,7 +147,7 @@ def test_90kev_iodine_departs_from_born(gt):
 
 def test_cf3i_iam_at_90kev(gt):
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    coor, n = gt.load_molecular_structure(os.path.join(repo, "packages", "Molecular_coordinates") + os.sep,
+    coor, n = gt.load_molecular_structure(os.path.join(repo, "gued", "data", "molecules") + os.sep,
                                           "CF3I", ".csv")[:2]
     gt.set_beam_energy(90)
     I_at, s = gt.get_I_atomic(coor, n, s_val=12)

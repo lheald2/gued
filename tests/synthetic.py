@@ -20,7 +20,7 @@ import numpy as np
 A0 = 0.529177  # Bohr radius, Angstrom
 Z = {"H": 1, "C": 6, "N": 7, "O": 8, "F": 9, "S": 16, "Cl": 17, "Br": 35, "I": 53}
 
-# CF3I geometry, same values as packages/Molecular_coordinates/CF3I.csv (Angstrom).
+# CF3I geometry, same values as gued/data/molecules/CF3I.csv (Angstrom).
 CF3I = (
     ("C", (1.1532298, -0.0007255, -0.0003347)),
     ("I", (-1.0193249, 0.0006853, 0.0001262)),

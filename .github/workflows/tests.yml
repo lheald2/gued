@@ -17,8 +17,8 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-          cache-dependency-path: tests/requirements.txt
-      - run: pip install -r tests/requirements.txt
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
       - run: python -m pytest
         env:
           MPLBACKEND: Agg

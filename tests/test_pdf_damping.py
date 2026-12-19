@@ -36,10 +36,6 @@ def gt():
     cwd = os.getcwd()
     os.chdir(REPO)
     try:
-        import gued_globals
-
-        if not os.path.isdir(gued_globals.PATH_DCS):
-            gued_globals.PATH_DCS = "packages/dcs_repositiory/3.7MeV/"
         import gued_theory
     finally:
         os.chdir(cwd)
