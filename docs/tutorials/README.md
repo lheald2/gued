@@ -6,7 +6,7 @@ Jupyter or VS Code. Clear all outputs before committing. Do not add experimental
 | File | Topic | Status |
 | --- | --- | --- |
 | `01_getting_started.ipynb` | Install, write an input file, run `gued`, open the output | draft |
-| `02_images_to_Is.ipynb` | Background, x-rays, masks, center finding, azimuthal average | planned |
+| `02_images_to_Is.ipynb` | Background, x-rays, masks, center finding, azimuthal average | draft |
 | `03_delays_and_t0.ipynb` | Stage position to delay, reference images, ΔI/I, t0 and drift | planned |
 | `04_solid_calibration.ipynb` | s calibration from Si, t0 from Bi | planned |
 | `05_simulating_patterns.ipynb` | Form factors at 3.7 MeV and 90 keV, static and time-dependent patterns | planned |
