@@ -172,3 +172,6 @@ cython_debug/
 # Output of the sample input files
 samples/demo_data/
 samples/*.png
+
+# Files the tutorials write
+docs/tutorials/output/
