@@ -221,6 +221,44 @@ def make_demo(folder=None):
                               run_names=tuple(str(k) for k in range(1, 21)), images_per_delay_per_run=1)
 
 
+@dataclass
+class DelayScans:
+    """What make_delay_scans wrote, and the values it used."""
+
+    files: list             # image files, in acquisition order
+    stage_positions: list   # mm, the stage positions every scan visits
+    t0_stages: np.ndarray   # mm, true time zero of each scan
+    delay_sign: int         # 1: delay grows with stage position, -1: it falls
+    fwhm_ps: float          # time resolution, full width at half maximum
+    max_fraction: float     # fraction of molecules without a C-I bond long after time zero
+
+
+def make_delay_scans(folder, n_scans=12, t0_stage=100.0, drift_ps=0.5, fwhm_ps=0.4, delay_sign=-1, max_fraction=0.3,
+                     step_ps=0.2, seed=20261223):
+    """
+    A fine delay scan around time zero, for finding t0: n_scans scans of 21 delays, one 256 x 256 image each.
+
+    The signal rises as an error function of width fwhm_ps. Time zero drifts evenly by drift_ps over the scans,
+    centered on t0_stage. Needs scipy.
+    """
+    from scipy.special import erf
+
+    mm_per_ps = 0.299792458 / 2  # stage travel for 1 ps: the light covers the distance twice
+    stages = np.round(t0_stage + delay_sign * mm_per_ps * step_ps * (np.arange(21) - 8), 4)
+    t0_stages = t0_stage + mm_per_ps * drift_ps * np.linspace(-0.5, 0.5, n_scans)
+    files = []
+    for k, t0 in enumerate(t0_stages):
+        delays = delay_sign * (stages - t0) / mm_per_ps
+        fraction = max_fraction * 0.5 * (1 + erf(2 * np.sqrt(np.log(2)) * delays / fwhm_ps))
+        scan = make_synthetic_ued(shape=(256, 256), center=(126.6, 133.4), beam_block_radius=16.0,
+                                  stage_positions=tuple(stages), t0_stage=t0, excited_fraction=tuple(fraction),
+                                  run_names=(f"{k + 1:02d}",), images_per_delay_per_run=1, seed=seed + k)
+        scan.file_order = scan.file_order + k * len(stages)
+        _write_tifs(scan, Path(folder))
+        files += scan.files
+    return DelayScans(files, sorted(stages.tolist()), t0_stages, delay_sign, fwhm_ps, max_fraction)
+
+
 if __name__ == "__main__":
     import sys
     if len(sys.argv) != 2:
