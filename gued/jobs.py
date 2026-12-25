@@ -134,6 +134,15 @@ def _load_for_reduction(params, job):
     I = boot.self_normalize(raw["I"], params["norm_range"])
     if np.all(np.isnan(I)):
         raise InputError(f"norm_range {params['norm_range']} covers no valid bins; I(s) has {I.shape[1]} bins")
+    raw["dropped"] = np.array([], dtype=int)
+    if params["outlier_threshold"] is not None:
+        bad = boot.find_outliers(I, raw["stage_positions"], params["outlier_threshold"])
+        raw["dropped"] = np.sort(raw["file_numbers"][bad])
+        for key in ("stage_positions", "scan_ids", "file_numbers"):
+            raw[key] = raw[key][~bad]
+        I = I[~bad]
+        if len(I) == 0:
+            raise InputError(f"outlier_threshold {params['outlier_threshold']:g} leaves no images")
     stages = np.unique(raw["stage_positions"])
     delays = stage_to_delay(stages, params["t0_stage"], params["delay_sign"])
     stages = stages[np.argsort(delays)]  # rows run from the earliest delay to the latest
@@ -145,6 +154,15 @@ def _load_for_reduction(params, job):
     if params["molecule"] and params["s_per_pixel"]:
         s = np.arange(I.shape[1]) * params["s_per_pixel"]
         kw = dict(s=s, I_at=_atomic(params, s), degree=params["poly_degree"])
+    if params["baseline_degree"] is not None:
+        lo, hi = params["baseline_range"] or (0, I.shape[1])
+        used = np.isfinite(I[:, max(lo, 0):hi]).any(axis=0).sum() if lo < hi else 0
+        if used <= params["baseline_degree"]:
+            raise InputError(f"baseline_range covers {used} bins with data, too few for baseline_degree "
+                             f"{params['baseline_degree']}")
+        kw.update(dI_degree=params["baseline_degree"], dI_bins=params["baseline_range"])
+    elif params["baseline_range"] is not None:
+        raise InputError("baseline_range is given without baseline_degree")
     return raw, I, stages, np.sort(delays), ref, kw
 
 
@@ -152,13 +170,16 @@ def reduce(params):
     """Mean I(s) per delay, the reference, dI/I and dsM."""
     raw, I, stages, delays, ref, kw = _load_for_reduction(params, "reduce")
     out = boot.reduce(boot.prepare(I, raw["stage_positions"], raw["scan_ids"], stages), ref, **kw)
-    out.update(stage_positions=stages, delays_ps=delays, reference_stages=ref)
-    if kw:
+    out.update(stage_positions=stages, delays_ps=delays, reference_stages=ref, dropped_files=raw["dropped"])
+    if "s" in kw:
         out["s"] = kw["s"]
     _write(params, "reduced", out)
     print(f"Reduced {len(I)} images at {len(stages)} delays ({delays[0]:.2f} to {delays[-1]:.2f} ps), reference: "
           f"{len(ref)} earliest delays")
-    if not kw:
+    if params["outlier_threshold"] is not None:
+        shown = ", ".join(map(str, raw["dropped"][:20])) + (", ..." if len(raw["dropped"]) > 20 else "")
+        print(f"Left out {len(raw['dropped'])} outlier images" + (f" (file numbers {shown})" if shown else ""))
+    if "s" not in kw:
         print("dsM was skipped: it needs molecule and s_per_pixel")
 
 
@@ -190,7 +211,7 @@ def bootstrap(params):
             stats = boot.summarize(reps[key], full[key])
             out[key] = full[key]
             out.update({f"{key}_{name}": stats[name] for name in ("se", "lo", "hi", "bias")})
-    if kw:
+    if "s" in kw:
         out["s"] = kw["s"]
     _write(params, "bootstrap", out)
     print(f"Bootstrapped {n} {params['resample']}s, {params['n_boot']} replicates")

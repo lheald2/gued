@@ -32,6 +32,8 @@ This writes `samples/demo_output.h5` and a plot, `samples/demo_output.png`. For 
 * An input file is made of `$section ... $end` blocks, with `!` starting a comment. Paths are relative to the file.
 * An unknown key stops the run, so a typo cannot change results unnoticed.
 * `t0_stage`, `delay_sign` and `n_ref` have no defaults. The reference is the `n_ref` earliest delays, all before time zero.
+* `baseline_degree` subtracts a polynomial from ΔI/I, fitted over the bins in `baseline_range`. Keep the degree low (1 to 3): a higher one starts to remove real signal. Leave out the bins at the edge of the detector hole. It does not change ΔsM, which has its own `poly_degree`.
+* `outlier_threshold` leaves out images whose I(s) is far from the others at the same delay, in robust standard deviations. Start near 10; at 6 or lower, scans that only drifted can go too. `reduced/dropped_files` lists the file numbers. Both options are off by default, and both apply without processing the images again.
 * Processed images are never overwritten. The later jobs replace their own earlier results.
 * Every group in the `.h5` file stores all parameters, the gued version and the git commit.
 

@@ -65,6 +65,56 @@ def self_normalize(I, norm_range=(50, 100)):
     return out
 
 
+def find_outliers(I, stage_positions, threshold, n_bands=10):
+    """
+    Finds images whose I(s) differs strongly from the other images at the same delay, such as one whose background
+    was raised by an x-ray hit in a corner.
+
+    The s bins that hold data are split into n_bands bands of equal width. In each band, the image's mean I(s) is
+    compared with the median image at its own delay, so a real change with delay is not taken for an outlier. An
+    image is an outlier if any band is off by more than threshold robust standard deviations (1.4826 times the
+    median absolute deviation over all images). Delays with fewer than three images are not checked.
+
+    ARGUMENTS:
+
+    I (2d array):
+        per-image I(s), (n_images, n_s), already self-normalized
+    stage_positions (1d array):
+        stage position of each image
+    threshold (float):
+        number of robust standard deviations. Slow drifts widen the tails, so use a high value: start near 10.
+
+    OPTIONAL ARGUMENTS:
+
+    n_bands (int):
+        number of bands
+
+    RETURNS:
+
+    outliers (1d boolean array):
+        True for images to leave out
+    """
+    if threshold <= 0:
+        raise ValueError("threshold must be above 0")
+    I = np.asarray(I, dtype=float)
+    stage_positions = np.asarray(stage_positions)
+    bins = np.flatnonzero(np.isfinite(I).any(axis=0))
+    outliers = np.zeros(len(I), dtype=bool)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)
+        for band in np.array_split(bins, min(n_bands, len(bins)) or 1):
+            level = np.nanmean(I[:, band], axis=1)
+            off = np.full(len(I), np.nan)
+            for d in np.unique(stage_positions):
+                here = stage_positions == d
+                if here.sum() >= 3:  # with two, the median cannot tell which one is wrong
+                    off[here] = level[here] - np.nanmedian(level[here])
+            spread = 1.4826 * np.nanmedian(np.abs(off))
+            if spread > 0:
+                outliers |= np.abs(off) > threshold * spread
+    return outliers
+
+
 # --- data layout for fast replicates ------------------------------------------
 
 def prepare(I, stage_positions, groups, delays=None):
@@ -120,13 +170,20 @@ def prepare(I, stage_positions, groups, delays=None):
 
 # --- the reduction every replicate reruns -------------------------------------
 
-def _poly_baseline(y, s, degree):
-    """Subtracts a least-squares polynomial in s from every row of y (NaN-aware), like gued.poly_fit."""
+def _poly_baseline(y, s, degree, bins=None):
+    """
+    Subtracts a least-squares polynomial in s from every row of y (NaN-aware), like gued.poly_fit. With bins, the
+    fit uses only bins[0]:bins[1], and the polynomial is still subtracted from every bin.
+    """
+    used = np.ones(y.shape[-1], dtype=bool)
+    if bins is not None:
+        used[:] = False
+        used[bins[0]:bins[1]] = True
     out = np.full_like(y, np.nan)
     rows = y.reshape(-1, y.shape[-1])
     res = out.reshape(-1, y.shape[-1])
     V = np.vander(s, degree + 1)
-    finite = np.isfinite(rows)
+    finite = np.isfinite(rows) & used
     patterns, inverse = np.unique(finite, axis=0, return_inverse=True)
     for p, ok in enumerate(patterns):
         idx = np.flatnonzero(inverse.ravel() == p)
@@ -137,7 +194,7 @@ def _poly_baseline(y, s, degree):
     return out
 
 
-def _reduce_weighted(data, ref_mask, w, s=None, I_at=None, degree=None, scale=1.0):
+def _reduce_weighted(data, ref_mask, w, s=None, I_at=None, degree=None, scale=1.0, dI_degree=None, dI_bins=None):
     """Reduction for a batch of weight vectors w (n_rep, n_groups)."""
     S, N = data["S"], data["N"]
     n_s = S.shape[-1]
@@ -155,6 +212,9 @@ def _reduce_weighted(data, ref_mask, w, s=None, I_at=None, degree=None, scale=1.
         I_ref = I_ref[:, None, :]
         dI = I_t - I_ref
         out = {"I": I_t, "I_ref": I_ref[:, 0], "dI_I": dI / I_ref}
+        if dI_degree is not None:
+            # x from -1 to 1 rather than bin numbers, to keep the fit well conditioned
+            out["dI_I"] = _poly_baseline(out["dI_I"], np.linspace(-1, 1, n_s), dI_degree, dI_bins)
         if s is not None and I_at is not None:
             s = np.asarray(s, dtype=float)
             if len(s) != n_s or len(I_at) != n_s:
@@ -173,7 +233,7 @@ def _ref_mask(data, ref_delays):
     return ref_mask
 
 
-def reduce(data, ref_delays, s=None, I_at=None, degree=None, scale=None):
+def reduce(data, ref_delays, s=None, I_at=None, degree=None, scale=None, dI_degree=None, dI_bins=None):
     """
     Full-data reduction: mean I(s) per delay, the reference, dI/I and, given s and I_at, dsM = s dI / I_at.
 
@@ -193,6 +253,10 @@ def reduce(data, ref_delays, s=None, I_at=None, degree=None, scale=None):
     scale (float or None):
         dsM is divided by this. None uses max |dsM| of the full data, returned as 'scale'; pass the same
         number to bootstrap so every replicate is in the same units.
+    dI_degree (int or None):
+        degree of the polynomial baseline subtracted from each dI/I row. None skips it. dsM is not changed by it.
+    dI_bins (two ints or None):
+        bins the dI/I baseline is fitted over, first and one past the last. None uses every bin with data.
 
     RETURNS:
 
@@ -201,7 +265,7 @@ def reduce(data, ref_delays, s=None, I_at=None, degree=None, scale=None):
     """
     ref_mask = _ref_mask(data, ref_delays)
     w = np.ones((1, len(data["groups"])))
-    out = _reduce_weighted(data, ref_mask, w, s, I_at, degree, 1.0)
+    out = _reduce_weighted(data, ref_mask, w, s, I_at, degree, 1.0, dI_degree, dI_bins)
     out = {k: v[0] for k, v in out.items()}
     if "dsM" in out:
         if scale is None:
@@ -222,13 +286,15 @@ def _run_weights(data, ref_mask, weights, batch, **kw):
     return {k: np.concatenate(v) for k, v in reps.items()}
 
 
-def bootstrap(data, ref_delays, B=1000, seed=0, s=None, I_at=None, degree=None, scale=1.0, batch=50):
+def bootstrap(data, ref_delays, B=1000, seed=0, s=None, I_at=None, degree=None, scale=1.0, batch=50, dI_degree=None,
+              dI_bins=None):
     """
     Bootstrap over the groups in data: each replicate draws as many groups as there are, with replacement, and
     keeps every image of each group drawn.
 
     Pass data built with scan ids for the scan bootstrap, or with one group per image for the image bootstrap.
-    Use the scale that reduce returned so replicates and the full-data result share units.
+    Use the scale that reduce returned so replicates and the full-data result share units, and the same dI_degree and
+    dI_bins, so every replicate refits its own dI/I baseline.
 
     RETURNS:
 
@@ -239,10 +305,10 @@ def bootstrap(data, ref_delays, B=1000, seed=0, s=None, I_at=None, degree=None, 
     n = len(data["groups"])
     weights = rng.multinomial(n, np.full(n, 1.0 / n), size=B).astype(float)
     return _run_weights(data, _ref_mask(data, ref_delays), weights, batch,
-                        s=s, I_at=I_at, degree=degree, scale=scale)
+                        s=s, I_at=I_at, degree=degree, scale=scale, dI_degree=dI_degree, dI_bins=dI_bins)
 
 
-def jackknife(data, ref_delays, s=None, I_at=None, degree=None, scale=1.0, batch=50):
+def jackknife(data, ref_delays, s=None, I_at=None, degree=None, scale=1.0, batch=50, dI_degree=None, dI_bins=None):
     """
     Leave-one-group-out replicates and the jackknife standard error, a cheap cross-check of the bootstrap.
 
@@ -256,7 +322,7 @@ def jackknife(data, ref_delays, s=None, I_at=None, degree=None, scale=1.0, batch
     n = len(data["groups"])
     weights = 1.0 - np.eye(n)
     reps = _run_weights(data, _ref_mask(data, ref_delays), weights, batch,
-                        s=s, I_at=I_at, degree=degree, scale=scale)
+                        s=s, I_at=I_at, degree=degree, scale=scale, dI_degree=dI_degree, dI_bins=dI_bins)
     se = {}
     for k, v in reps.items():
         if k == "I_ref":

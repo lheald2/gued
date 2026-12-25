@@ -67,6 +67,20 @@ def _choice(*allowed):
     return convert
 
 
+def _whole(words):
+    value = _int(words)
+    if value < 0:
+        raise ValueError("expected 0 or more")
+    return value
+
+
+def _positive(words):
+    value = _float(words)
+    if not value > 0:
+        raise ValueError("expected a number above 0")
+    return value
+
+
 def _sign(words):
     value = _int(words)
     if value not in (1, -1):
@@ -111,6 +125,9 @@ OPTIONS = {
         "delay_sign": (_sign, None),            # 1: delay grows with stage position, -1: it falls
         "s_per_pixel": (_float, None),          # 1/Angstrom
         "poly_degree": (_int, None),            # polynomial baseline subtracted from dsM
+        "baseline_degree": (_whole, None),      # polynomial baseline subtracted from dI/I
+        "baseline_range": (_ints(2), None),     # bins the dI/I baseline is fitted over, default all
+        "outlier_threshold": (_positive, None),  # leaves out images this many robust deviations off, about 10
     },
     "theory": {
         "molecule": (_text, None),              # .xyz or .csv, a path or the name of a structure shipped with gued
