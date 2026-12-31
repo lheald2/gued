@@ -30,5 +30,7 @@ MAX_PROCESSORS = 8
 # Adjust figure size 
 FIGSIZE = (12,4)
 
-# Path for Theory Package
-PATH_DCS = '/packages/dcs_repositiory/3.7MeV/'
+# Path for Theory Package. Defaults to the ELSEPA files shipped in this repository, found relative to this file so
+# imports work from any working directory. Set to your own folder of .dat files to use other form factors.
+import os as _os
+PATH_DCS = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'packages', 'dcs_repositiory', '3.7MeV', '')
